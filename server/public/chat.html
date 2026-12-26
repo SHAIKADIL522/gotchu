@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><link rel="stylesheet" href="style.css" /><title>Gotchu chat</title>
+<div class="chat">
+  <header>
+    <img src="logo.png" alt="" /><b>Gotchu</b
+    ><small>Delivery help · type STOP to opt out</small>
+  </header>
+  <section>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form id="f">
+      <input
+        id="t"
+        aria-label="Message"
+        placeholder="Type your reply"
+        autocomplete="off"
+      /><button>Send</button>
+    </form>
+  </section>
+</div>
+<script>
+  const url = "/api/chat/" + new URLSearchParams(location.search).get("id");
+  let n = 0;
+  async function load() {
+    const r = await fetch(url);
+    if (!r.ok) {
+      log.textContent = "Chat not found";
+      return;
+    }
+    const d = await r.json();
+    d.log
+      .slice(n)
+      .forEach((m) =>
+        log.append(
+          Object.assign(document.createElement("div"), {
+            className: "m new" + (m.from === "customer" ? " me" : ""),
+            textContent: m.text,
+          }),
+        ),
+      );
+    if (d.log.length > n) log.scrollTop = 1e6;
+    n = d.log.length;
+  }
+  let q = Promise.resolve();
+  const refresh = () => (q = q.then(load).catch(() => {}));
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const text = t.value.trim();
+    if (!text) return;
+    t.value = "";
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!r.ok) t.value = text;
+    refresh();
+  };
+  refresh();
+  setInterval(refresh, 3000);
+</script>

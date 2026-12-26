@@ -1,0 +1,162 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><link rel="stylesheet" href="style.css" /><title>Gotchu ops console</title>
+<header>
+  <img src="logo.png" alt="" /><b>Gotchu ops</b><small id="stats"></small
+  ><input
+    id="tok"
+    type="password"
+    placeholder="Admin token"
+    aria-label="Admin token"
+  />
+</header>
+<main>
+  <section>
+    <h2>Shipments</h2>
+    <input
+      id="q"
+      placeholder="Search AWB or reason"
+      aria-label="Search"
+      style="width: 100%"
+    />
+    <div id="list"></div>
+  </section>
+  <section>
+    <h2 id="who">Select a shipment</h2>
+    <div class="log" id="log"></div>
+    <div class="bar">
+      <button id="take" hidden>Take over</button
+      ><a id="link" target="_blank" hidden>Open customer chat</a>
+    </div>
+    <form id="f">
+      <input
+        id="t"
+        placeholder="Message as agent"
+        aria-label="Agent message"
+      /><button>Send</button>
+    </form>
+  </section>
+  <section>
+    <h2>Failure reasons</h2>
+    <svg
+      id="ring"
+      viewBox="0 0 200 108"
+      width="100%"
+      role="img"
+      aria-label="Failure reasons"
+    ></svg>
+    <div id="leg"></div>
+    <h2>Timeline</h2>
+    <ol id="tl"></ol>
+  </section>
+</main>
+<script>
+  let data = { chats: [] },
+    sel,
+    shown = "";
+  tok.value = sessionStorage.t || "";
+  const H = () => ({
+    Authorization: "Bearer " + tok.value,
+    "Content-Type": "application/json",
+  });
+  const el = (tag, text, cls) =>
+    Object.assign(document.createElement(tag), {
+      textContent: text,
+      className: cls || "",
+    });
+  const nice = (s) => String(s).replace(/_/g, " ").toLowerCase(),
+    C = ["#2a8c80", "#e7b653", "#4a7fb5", "#c0674f", "#8a8f98"];
+  function draw() {
+    const x = data.metrics;
+    if (x)
+      stats.textContent =
+        (data.demo ? "DEMO DATA · " : "") +
+        `${x.contacted} contacted · ${x.resolved} resolved (${x.resolvedPct}%) · median ${x.medianMinutes ?? "-"} min`;
+    list.replaceChildren(
+      ...data.chats
+        .filter((c) =>
+          (c.awb + nice(c.reason))
+            .toLowerCase()
+            .includes(q.value.toLowerCase()),
+        )
+        .map((c) => {
+          const b = el(
+            "button",
+            `${c.awb} · ${nice(c.reason)}${c.human ? " · desk" : c.resolvedAt ? " · done" : ""}`,
+            "row",
+          );
+          b.setAttribute("aria-pressed", c.id === sel);
+          b.onclick = () => {
+            sel = c.id;
+            draw();
+          };
+          return b;
+        }),
+    );
+    const c = data.chats.find((c) => c.id === sel);
+    take.hidden = link.hidden = !c;
+    if (c) {
+      who.textContent = c.awb;
+      take.textContent = c.human ? "Resume AI" : "Take over";
+      link.href = "chat.html?id=" + c.id;
+      const key = c.id + c.log.length;
+      if (key !== shown) {
+        shown = key;
+        log.replaceChildren(
+          ...c.log.map((m) =>
+            el("div", m.text, "m new" + (m.from === "customer" ? "" : " me")),
+          ),
+        );
+        log.scrollTop = 1e6;
+      }
+      tl.replaceChildren(...c.tl.map((t) => el("li", t.event)));
+    }
+    const n = {};
+    data.chats.forEach((c) => (n[c.reason] = (n[c.reason] || 0) + 1));
+    ring.innerHTML = "";
+    leg.replaceChildren();
+    Object.entries(n)
+      .slice(0, 5)
+      .forEach(([r, v], i) => {
+        const R = 90 - i * 13,
+          d = `M${100 - R} 100A${R} ${R} 0 0 1 ${100 + R} 100`;
+        ring.innerHTML += `<path d="${d}" style="stroke:var(--line)"/><path d="${d}" pathLength="100" stroke="${C[i]}" stroke-dasharray="${(v / data.chats.length) * 100} 200"/>`;
+        const l = el("div", `● ${nice(r)}: ${v}`);
+        l.style.color = C[i];
+        leg.append(l);
+      });
+  }
+  async function load() {
+    if (!tok.value) return (stats.textContent = "Enter the admin token");
+    const r = await fetch("/api/admin/chats", { headers: H() });
+    if (!r.ok) return (stats.textContent = "Error " + r.status);
+    data = await r.json();
+    draw();
+  }
+  const post = async (b) => {
+    const r = await fetch("/api/admin/chats/" + sel, {
+      method: "POST",
+      headers: H(),
+      body: JSON.stringify(b),
+    });
+    if (!r.ok) alert("Failed: " + r.status);
+    load();
+  };
+  tok.onchange = () => {
+    sessionStorage.t = tok.value;
+    load();
+  };
+  q.oninput = draw;
+  take.onclick = () =>
+    post({ human: !data.chats.find((c) => c.id === sel).human });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const c = data.chats.find((c) => c.id === sel);
+    if (!c?.human) return alert("Take over this shipment first");
+    if (t.value.trim()) post({ text: t.value.trim() });
+    t.value = "";
+  };
+  load();
+  setInterval(load, 4000);
+</script>

@@ -1,0 +1,162 @@
+:root {
+  --bg: #fdf9f1;
+  --card: #fff;
+  --ink: #102438;
+  --mut: #5d6b7a;
+  --line: #e6e0d3;
+  --teal: #1f6f65;
+  --amber: #c99532;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1a2a;
+    --card: #132b42;
+    --ink: #eef3f6;
+    --mut: #9db0c0;
+    --line: #244059;
+    --teal: #4db6a8;
+    --amber: #e7b653;
+    color-scheme: dark;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.45 Urbanist,
+    system-ui,
+    sans-serif;
+}
+header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 20px;
+  flex-wrap: wrap;
+}
+header img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+header b {
+  font-size: 20px;
+  margin-right: auto;
+}
+small {
+  color: var(--mut);
+}
+input,
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+button {
+  cursor: pointer;
+  transition: 0.18s;
+}
+button:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+}
+:focus-visible {
+  outline: 2px solid var(--amber);
+}
+main {
+  display: grid;
+  grid-template-columns: 300px 1fr 280px;
+  gap: 16px;
+  padding: 0 20px 20px;
+}
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+section {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  min-width: 0;
+}
+h2 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+.row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.row[aria-pressed="true"] {
+  box-shadow: inset 4px 0 var(--teal);
+}
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 55vh;
+  overflow: auto;
+}
+.m {
+  max-width: 80%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.m.new {
+  animation: in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.me {
+  align-self: flex-end;
+  background: var(--teal);
+  color: var(--bg);
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+form,
+.bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+form input {
+  flex: 1;
+  min-width: 0;
+}
+.chat {
+  max-width: 620px;
+  margin: auto;
+  padding: 0 12px 12px;
+}
+.chat .log {
+  height: 70vh;
+}
+path {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}

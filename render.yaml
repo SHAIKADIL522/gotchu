@@ -1,0 +1,40 @@
+databases:
+  - name: gotchu-db
+    databaseName: gotchu
+    region: singapore
+    user: gotchu
+    plan: free
+
+services:
+  - type: web
+    name: gotchu-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MOCK_TMS
+        value: "false"
+      - key: TMS_URL
+        value: "https://d2fx6o52qv8n2b.cloudfront.net"
+      - key: DEMO_MODE
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gotchu-db
+          property: connectionString
+      - key: PHONE_HASH_KEY
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: EVAL_ENABLED
+        value: "true"
+      - key: NDR_POLL_INTERVAL_MS
+        value: "60000"

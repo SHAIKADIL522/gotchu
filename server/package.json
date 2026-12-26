@@ -1,0 +1,16 @@
+{
+  "name": "gotchu-server",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/app.js",
+    "demo": "node --env-file=demo.env src/app.js",
+    "test": "node --test --test-force-exit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
+  }
+}
