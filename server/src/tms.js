@@ -11,17 +11,27 @@ export function createTms({
   limit = 30,
 }) {
   const sent = [];
-  async function slot() {
+  // Background listing keeps a third of the limit free for customer requests.
+  async function slot(background) {
+    const cap = background ? limit - Math.floor(limit / 3) : limit;
     for (;;) {
       const now = Date.now();
       while (sent.length && now - sent[0] >= 60000) sent.shift();
-      if (sent.length < limit) return sent.push(now);
-      await wait(60000 - (now - sent[0]));
+      if (sent.length < cap) return sent.push(now);
+      await wait(60000 - (now - sent[sent.length - cap]));
     }
   }
-  async function request(method, path, body, idemKey, tries = 5, stop) {
+  async function request(
+    method,
+    path,
+    body,
+    idemKey,
+    tries = 5,
+    stop,
+    background,
+  ) {
     for (let i = 1; ; i++) {
-      await slot();
+      await slot(background);
       if (stop?.())
         throw Object.assign(new Error("stopped"), {
           stopped: true,
@@ -77,6 +87,11 @@ export function createTms({
       const r = await request(
         "GET",
         `/v1/ndr?status=open&page=${page}&per_page=50`,
+        undefined,
+        undefined,
+        5,
+        undefined,
+        true,
       );
       all.push(...(r.data ?? r.items ?? r.results ?? []));
       page = r.next_page;

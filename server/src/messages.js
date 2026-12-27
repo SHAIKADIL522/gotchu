@@ -1,6 +1,9 @@
 // Fixed templates: the model never writes customer-facing text, so it cannot promise anything.
 export const T = {
   en: {
+    askAddr: "Please send the full address with a nearby landmark and pincode, separated by commas.",
+    bye: "Sorry for the trouble. Our team will help you. Reply STOP to stop messages.",
+    noPromise: "I cannot offer refunds or discounts here.",
     askPin: "Please send the 6-digit pincode for this address.",
     addr: "Update to this address? Reply YES.",
     badPin: "We do not deliver to that pincode. Please check it.",
@@ -18,6 +21,9 @@ export const T = {
     ask: 'Tell me a day and time, for example "tomorrow evening".',
   },
   hinglish: {
+    askAddr: "Poora address, paas ka landmark aur pincode comma laga kar bhejiye.",
+    bye: "Takleef ke liye maaf kijiye. Hamari team aapki madad karegi. Message band karne ke liye STOP likhiye.",
+    noPromise: "Main yahan refund ya discount nahi de sakta.",
     askPin: "Is address ka 6 digit pincode bhejiye.",
     addr: "Ye address update karun? YES likhiye.",
     badPin: "Is pincode par delivery nahi hai. Dobara check karein.",
@@ -35,6 +41,9 @@ export const T = {
     ask: 'Din aur time batayiye, jaise "kal shaam".',
   },
   hi: {
+    askAddr: "पूरा पता, पास का लैंडमार्क और पिनकोड कॉमा लगाकर भेजें।",
+    bye: "असुविधा के लिए क्षमा करें। हमारी टीम आपकी मदद करेगी। संदेश बंद करने के लिए STOP लिखें।",
+    noPromise: "मैं यहाँ रिफंड या छूट नहीं दे सकता।",
     askPin: "इस पते का 6 अंकों का पिनकोड भेजें।",
     addr: "यह पता अपडेट करूँ? YES लिखें।",
     badPin: "इस पिनकोड पर डिलीवरी नहीं है। कृपया जाँचें।",
@@ -52,6 +61,9 @@ export const T = {
     ask: 'दिन और समय बताइए, जैसे "कल शाम"।',
   },
   ta: {
+    askAddr: "முழு முகவரி, அருகிலுள்ள அடையாளம், பின்கோடு ஆகியவற்றை காற்புள்ளியுடன் அனுப்பவும்.",
+    bye: "சிரமத்திற்கு வருந்துகிறோம். எங்கள் குழு உங்களுக்கு உதவும். செய்திகளை நிறுத்த STOP அனுப்பவும்.",
+    noPromise: "இங்கு பணத்தைத் திருப்பித் தரவோ தள்ளுபடி வழங்கவோ முடியாது.",
     askPin: "இந்த முகவரியின் 6 இலக்க பின்கோடை அனுப்பவும்.",
     addr: "இந்த முகவரியைப் புதுப்பிக்கவா? YES என பதிலளிக்கவும்.",
     badPin: "இந்த பின்கோடுக்கு டெலிவரி இல்லை. சரிபார்க்கவும்.",

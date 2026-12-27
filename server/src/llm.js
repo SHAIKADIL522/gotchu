@@ -1,9 +1,25 @@
 // Addresses are never sent to a third-party model; numbers and emails are masked.
 const ADDRESS =
   /\b\d{6}\b|\b(flat|house|h\.?no|door|plot|street|road|nagar|colony|lane|landmark|near|opposite)\b|मकान|गली|வீடு|தெரு/i;
-export function mask(text) {
+// Each pattern keeps its cue (group 1) and masks the name after it.
+const NAME_CUES = [
+  /\b([Mm]y name is|[Mm]era naam|[Nn]ame is)\s+\p{L}+(?:\s+\p{Lu}\p{L}+)?/gu,
+  /\b([Tt]his is|I am|I'm)\s+\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?/gu,
+  /\b(Mr|Mrs|Ms|Shri|Smt)\b\.?\s+\p{Lu}\p{L}+(?:\s+\p{Lu}\p{L}+)?/gu,
+  /\b([Gg]ive it to|[Hh]and it to|[Dd]eliver to|[Cc]all|[Aa]sk for)\s+\p{Lu}\p{Ll}+/gu,
+  /(मेरा नाम|என் பெயர்)\s+[\p{L}\p{M}]+/gu,
+];
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function mask(text, name = "") {
   if (ADDRESS.test(text)) return null;
-  return text
+  let out = text;
+  for (const part of String(name).split(/\s+/).filter((p) => p.length > 2))
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\p{M}])${escape(part)}(?![\\p{L}\\p{M}])`, "giu"),
+      "[name]",
+    );
+  for (const cue of NAME_CUES) out = out.replace(cue, "$1 [name]");
+  return out
     .replace(/\S+@\S+/g, "[email]")
     .replace(/\+?\d[\d\s-]{7,}\d/g, "[number]");
 }
@@ -71,8 +87,9 @@ export async function classify(
     process.env.GEMINI_API_KEY && gemini,
     process.env.GROQ_API_KEY && groq,
   ].filter(Boolean),
+  name,
 ) {
-  const safe = mask(text);
+  const safe = mask(text, name);
   if (safe === null) return null;
   for (const call of providers) {
     try {

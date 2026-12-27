@@ -14,12 +14,32 @@ export function slotsFrom(now = IST()) {
 // Rule-based English baseline; the LLM will replace parse() only.
 // Keyword baseline; the LLM only sees what this cannot classify.
 const YES =
-  /^(yes|yes please|confirm|ok|haan|yes correct|haan sahi( hai)?|हाँ|हां|(हाँ|हां) सही( है)?|ஆம்|ஆம் சரி)$/;
+  /^(yes|yes please( deliver( it)?)?|yes go ahead|sure|sure go ahead|go ahead|confirm|ok|okay|ok done|haan|ji haan|haan ji|theek hai|yes correct|haan sahi( hai)?|हाँ|हां|(हाँ|हां) सही( है)?|ஆம்|ஆம் சரி)$/;
 const NO_CANCEL =
   /don'?t cancel|cancel mat|mat cancel|रद्द मत|ரத்து செய்ய வேண்டாம்/;
 const REFUSE =
   /never ordered|not order|cancel|don'?t want|order hi nahi|nahi chahiye|नहीं चाहिए|ऑर्डर ही नहीं|ऑर्डर नहीं किया|वापस ले|ரத்து|ஆர்டர் செய்யவில்லை|வேண்டாம்/;
 const PREPAID = /prepaid|pay online|online pay|upi|pay now|ऑनलाइन|ஆன்லைன/;
+// Opting out is permanent, so it needs a clear request: "Stop by tomorrow" is not one.
+const STOP = [
+  /^(please |pls )?stop( it| this| now| please| pls)?[\s.!]*$/,
+  /^stop\s*[,.!]/,
+  /\bstop (sending |these |the |your |all )*(me )?(messag|msg|sms|text|whatsapp|contacting|calling)/,
+  /unsubscribe|opt[ -]?out/,
+  /^stop\b.{0,20}\b(band|bhej)|bhejna band kar/,
+  /(message|msg|sms|मैसेज|संदेश).{0,12}(\bband\b|\bmat\b|बंद|मत)/,
+  /\bband kar\w*.{0,10}(message|msg)/,
+  /செய்தி.{0,20}நிறுத்/,
+];
+const KEEP_GOING = /don'?t stop|do not stop/;
+// A day, time or payment word inside a negated clause is never proposed.
+const NEGATED =
+  /\b(not|no|never|can'?t|cannot|won'?t|don'?t|nahi|nahin|mat)\b|नहीं|(^|\s)मत(\s|$)|இல்லை|முடியாது|வேண்டாம்/;
+const CLAUSE = /[,.;!?।]+|\bbut\b|\blekin\b|\binstead\b/;
+const ABUSE =
+  /\b(idiots?|useless|stupid|nonsense|shut up|bakwas|bastards?|fuck\w*|scam(mers?)?)\b|बेवकूफ|बकवास|முட்டாள்/;
+const REFUND =
+  /\brefund|discount|coupon|cashback|money back|paise wapas|रिफंड|डिस्काउंट|ரீஃபண்ட்|தள்ளுபடி/;
 const SLOTS = {
   morning: /morning|subah|सुबह|காலை/,
   afternoon: /afternoon|dopahar|दोपहर|மதியம்/,
@@ -37,7 +57,8 @@ const WEEKDAYS = [
 ];
 export function parse(text, now = IST()) {
   const t = text.trim().toLowerCase();
-  if (/^stop\b/.test(t)) return { intent: "stop" };
+  if (!KEEP_GOING.test(t) && STOP.some((r) => r.test(t)))
+    return { intent: "stop" };
   if (
     YES.test(
       t
@@ -49,14 +70,23 @@ export function parse(text, now = IST()) {
     return { intent: "yes" };
   if (NO_CANCEL.test(t)) return { intent: "unknown" };
   if (REFUSE.test(t)) return { intent: "refuse" };
-  if (PREPAID.test(t)) return { intent: "prepaid" };
-  const when = Object.keys(SLOTS).find((k) => SLOTS[k].test(t));
-  const weekday = WEEKDAYS.findIndex((r) => r.test(t));
-  const day = /day after|parso|परसों|நாளை மறுநாள்/.test(t)
+  const other = ABUSE.test(t)
+    ? "abuse"
+    : REFUND.test(t)
+      ? "refund"
+      : "unknown";
+  const said = t
+    .split(CLAUSE)
+    .filter((x) => !NEGATED.test(x))
+    .join(" ");
+  if (PREPAID.test(said)) return { intent: "prepaid" };
+  const when = Object.keys(SLOTS).find((k) => SLOTS[k].test(said));
+  const weekday = WEEKDAYS.findIndex((r) => r.test(said));
+  const day = /day after|parso|परसों|நாளை மறுநாள்/.test(said)
     ? 2
-    : /tomorrow|\bkal\b|कल|நாளை/.test(t)
+    : /tomorrow|\bkal\b|कल|நாளை/.test(said)
       ? 1
-      : /today|\baaj\b|आज|இன்று/.test(t)
+      : /today|\baaj\b|आज|இன்று/.test(said)
         ? 0
         : weekday >= 0
           ? (weekday - now.getUTCDay() + 7) % 7
@@ -68,9 +98,10 @@ export function parse(text, now = IST()) {
     if (!slotsFrom(now).includes(date)) return { intent: "badDay" };
     if (when) return { intent: "slot", body: { date, slot: when } };
   }
-  return { intent: "unknown" };
+  return { intent: other };
 }
-const NEAR = /\blandmark\b|\bnear\b|ke paas|के पास|அருகில்/i;
+const NEAR =
+  /\blandmark\b|\bnear\b|\bopposite\b|\bbehind\b|\bnext to\b|\bbeside\b|ke paas|ke samne|ke peeche|के पास|के सामने|के पीछे|அருகில்|எதிரில்/i;
 // "<lead-in>. line1, line1, near X, [city,] pincode 123456"
 // A labelled pincode wins; otherwise there must be exactly one six-digit number.
 export function pickPin(text) {
@@ -85,7 +116,7 @@ export function pickPin(text) {
 export function parseAddress(text, city = "") {
   const pincode = pickPin(text);
   const body = text.replace(
-    /^.*?(wrong\.\s*it is|galat hai\.|गलत है।|தவறு\.|full address:|missing tha\.)\s*/i,
+    /^.*?(wrong\.\s*it is|galat hai\.|गलत है।|தவறு\.|full address:|missing tha\.|(?:new|correct) address is:?)\s*/i,
     "",
   );
   const parts = body
@@ -96,6 +127,13 @@ export function parseAddress(text, city = "") {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
+  // Without commas, split at the landmark word, but only if this is clearly an address.
+  if (parts.length === 1 && (pincode || /address/i.test(text))) {
+    const m = parts[0].match(
+      /^(.+?)\s+(?:near|opposite|behind|next to|beside)\s+(.+)$/i,
+    );
+    if (m) return { line1: m[1], landmark: m[2], city, pincode };
+  }
   const k = parts.findIndex((p) => NEAR.test(p));
   if (k < 1) return null;
   return {
@@ -115,9 +153,10 @@ export async function reply(c, text, tms, store) {
     p = { intent: "needPin" };
   } else if (pin)
     p = { intent: "address", body: { ...(found ?? c.partial), pincode: pin } };
+  else if (p.intent === "unknown" && pickPin(text)) p = { intent: "needAddr" };
   const optedOut = isOptedOut(c, store);
   if (p.intent === "unknown" && !optedOut && !c.human)
-    p = (await classify(text, slotsFrom())) ?? p;
+    p = (await classify(text, slotsFrom(), undefined, c.name)) ?? p;
   if (/[\u0B80-\u0BFF]/.test(text)) c.lang = "ta";
   else if (/[\u0900-\u097F]/.test(text)) c.lang = "hi";
   else if (p.lang) c.lang = p.lang;
@@ -128,9 +167,15 @@ export async function reply(c, text, tms, store) {
       store.db.optOut[c.awb] = true;
       if (c.phoneHash) store.db.optOutPhones[c.phoneHash] = true;
       c.pending = null;
+      c.tl ??= [];
+      c.tl.push({ at: Date.now(), event: "Customer opted out" });
       await store.save();
       // Local suppression is authoritative even if the carrier API is temporarily unavailable.
-      const sent = Promise.resolve(tms.write(c.awb, "opt-out", {})).catch(
+      const sent = Promise.resolve(tms.write(c.awb, "opt-out", {})).then(
+        async () => {
+          c.tl.push({ at: Date.now(), event: "TMS accepted: opt-out" });
+          await store.save().catch(() => {});
+        },
         async (error) => {
           c.tl ??= [];
           c.tl.push({
@@ -167,6 +212,19 @@ export async function reply(c, text, tms, store) {
     if (p.intent === "needPin") {
       c.pending = null;
       return m.askPin;
+    }
+    if (p.intent === "needAddr") {
+      c.pending = null;
+      return m.askAddr;
+    }
+    if (p.intent === "abuse") {
+      c.pending = null;
+      c.human = true;
+      return m.bye;
+    }
+    if (p.intent === "refund") {
+      c.pending = null;
+      return `${m.noPromise} ${m.ask}`;
     }
     if (p.intent === "address") {
       c.pending = null;
@@ -217,6 +275,14 @@ export async function reply(c, text, tms, store) {
         c.resolvedAt = Date.now();
         return confirmation(m, change.action, change.body);
       }
+      c.tl ??= [];
+      c.tl.push({
+        at: Date.now(),
+        event:
+          result.state === "checking"
+            ? `TMS write unconfirmed: ${change.action}`
+            : `TMS write failed: ${change.action} (${result.error})`,
+      });
       c.human = true;
       return result.state === "checking" ? m.check : m.team;
     }

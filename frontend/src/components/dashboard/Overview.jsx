@@ -21,8 +21,24 @@ export default function Overview({ chats, days, loading }) {
   const times = done
     .map((c) => (c.resolvedAt - c.created) / 60000)
     .sort((a, b) => a - b);
+  const contacted = chats.filter((c) => c.log.length);
+  // Booked rescues, not confirmed deliveries: the last accepted change was not a return.
+  const rescued = contacted.filter((c) => {
+    const last = c.tl
+      .filter((t) =>
+        /^TMS accepted: (reattempt|address|payment-mode|rto)$/.test(t.event),
+      )
+      .at(-1);
+    return last && !last.event.endsWith("rto");
+  });
   const cards = [
-    ["Contacted", chats.filter((c) => c.log.length).length],
+    ["Contacted", contacted.length],
+    [
+      "Rescued %",
+      contacted.length
+        ? `${Math.round((rescued.length / contacted.length) * 100)}%`
+        : "-",
+    ],
     ["Resolved", done.length],
     [
       "Resolved share",

@@ -66,6 +66,7 @@ export function createNdrLifecycle({
             raw.customer?.language ??
             raw.language,
           city: raw.address?.city,
+          customer_name: raw.customer?.name,
           ndr_id: event.ndrId,
           awb: event.awb,
           reason_code: event.reasonCode,
@@ -112,6 +113,7 @@ export function createNdrLifecycle({
         tenant: current.tenant,
         lang: current.lang,
         city: current.city,
+        name: current.customer_name, // only used to mask model prompts
         awb: current.awb,
         reason: current.reason_code,
         phoneHash,

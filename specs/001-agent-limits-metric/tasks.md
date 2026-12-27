@@ -1,0 +1,7 @@
+﻿- [x] T001 Tests in server/test/hidden.test.js (fail first)
+- [x] T002 [US1] STOP, negation, yes phrases, abuse, refund in server/src/agent.js, messages.js
+- [x] T003 [US1] Address parsing in server/src/agent.js
+- [x] T004 [US2] Background rate cap in server/src/tms.js; poll interval in render.yaml
+- [x] T005 [US3] rescuedPct in server/src/app.js and Overview.jsx
+- [x] T006 Timeline: replies, desk messages, failed and unconfirmed writes, opt-out
+- [x] T007 Mask known and cued customer names before any model call

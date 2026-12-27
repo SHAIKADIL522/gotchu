@@ -58,7 +58,11 @@ const client = (key) =>
     )
     .get(key);
 const note = (c, event) => c.tl.push({ at: Date.now(), event });
-const say = (c, from, text) => c.log.push({ from, text, at: Date.now() });
+// Every outgoing message is also a timeline event (the event never holds its text).
+const say = (c, from, text, event = "Reply sent to customer") => {
+  c.log.push({ from, text, at: Date.now() });
+  note(c, event);
+};
 
 async function start(awb, key) {
   const r = await client(key).getNdr(awb);
@@ -158,6 +162,14 @@ async function resend(c, row, from) {
     note(c, `TMS accepted: ${row.kind}`);
     if (!optedOut(c, store))
       say(c, "agent", confirmation(T[c.lang ?? "en"], row.kind, row.body));
+    await store.save();
+  } else {
+    note(
+      c,
+      result.state === "checking"
+        ? `TMS write unconfirmed: ${row.kind}`
+        : `TMS write failed: ${row.kind} (${result.error})`,
+    );
     await store.save();
   }
 }
@@ -323,7 +335,11 @@ const admin = express.Router();
 admin.use(adminAuth(env));
 admin.post("/cases", caseRoute(store));
 admin.get("/ndr-events", (_, res) =>
-  res.json({ events: Object.values(store.db.ndrEvents ?? {}) }),
+  res.json({
+    events: Object.values(store.db.ndrEvents ?? {}).map(
+      ({ customer_name, ...e }) => e,
+    ),
+  }),
 );
 admin.post(
   "/mock-ndr",
@@ -345,6 +361,21 @@ admin.post(
     res.json(result);
   }),
 );
+// Booked rescues, not confirmed deliveries: the last accepted change was not a return.
+const rescuedPct = (chats) => {
+  const contacted = chats.filter((c) => c.log.length);
+  const rescued = contacted.filter((c) => {
+    const last = c.tl
+      .filter((t) =>
+        /^TMS accepted: (reattempt|address|payment-mode|rto)$/.test(t.event),
+      )
+      .at(-1);
+    return last && !last.event.endsWith("rto");
+  });
+  return contacted.length
+    ? Math.round((rescued.length / contacted.length) * 100)
+    : 0;
+};
 admin.get("/chats", (_, res) => {
   const all = Object.values(chats),
     done = all.filter((c) => c.resolvedAt);
@@ -352,7 +383,7 @@ admin.get("/chats", (_, res) => {
     .map((c) => (c.resolvedAt - c.created) / 60000)
     .sort((a, b) => a - b);
   res.json({
-    chats: all.map(({ phoneHash, tenant, pending, ...c }) => ({
+    chats: all.map(({ phoneHash, tenant, pending, name, ...c }) => ({
       ...c,
       pending: pending && {
         id: pending.id,
@@ -363,6 +394,7 @@ admin.get("/chats", (_, res) => {
     demo: useMockTms,
     metrics: {
       contacted: all.filter((c) => c.log.length).length,
+      rescuedPct: rescuedPct(all),
       resolved: done.length,
       resolvedPct: all.length
         ? Math.round((done.length / all.length) * 100)
@@ -408,7 +440,7 @@ admin.post(
       note(c, human ? "Agent took over" : "AI resumed");
     }
     const sent = Boolean(str(text) && c.human && !optedOut(c, store));
-    if (sent) say(c, "agent", text);
+    if (sent) say(c, "agent", text, "Desk agent sent a message");
     await store.save();
     if (id && str(text))
       await store.actions.move(
@@ -485,8 +517,7 @@ setInterval(() => {
     )
       continue;
     c.reminded = true;
-    say(c, "agent", reminder(c.lang));
-    note(c, "Reminder sent");
+    say(c, "agent", reminder(c.lang), "Reminder sent");
     store.save().catch(() => console.error("save failed"));
   }
 }, 30000);
