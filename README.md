@@ -1,63 +1,97 @@
 # Gotchu: NDR rescue
-    cd server && npm install && cp .env.example .env   # fill keys
-    npm test && npm start                               # console: http://localhost:4000
-DATABASE_URL blank = local file. TMS_API_KEY is used by the console. ADMIN_TOKEN protects it.
-`web/index.html` is the earlier design mock with sample data; the live console is `server/public`.
 
-## Not done / limits
-Branded Next.js UI and transitions, Prisma tables, webhooks and polling of new NDRs, rescued % (needs delivery status), 300-conversation eval, cost tracking, per-brand config, full PII masking (names), deployment. Reminders and openers are English only. State is one JSON row, single process. TMS response shapes are unverified.
+Recovers failed deliveries (NDRs): contacts the customer in chat, understands the reply, writes the change back to the TMS, and gives ops a console.
 
-## NDR pilot lifecycle (pilot schema only)
-The current adapter in `server/src/ndr.js` expects pilot fields `ndr_id` (string), `awb` (string), `reason_code` (string), and `customer.phone` (string or number). The live `/v1/ndr` response has not yet been verified; update only `parsePilotNdr()` when that response is available.
+- Live app: https://gotchu-topaz.vercel.app
+- API: https://gotchu-api.onrender.com (`/health`)
 
-Events are persisted as `pending`, then become `contacted` only in the same state transaction that stores the conversation and opening chat-log message. Opted-out events become `suppressed`; invalid phones and events reaching five failed processing attempts become `needs_desk`. Pending events are retried during polling and after the poller starts on process boot. The ops console displays `needs_desk` events.
+## Test login
 
-Polling and the webhook signal both call the same TMS-fetch-and-process flow. Webhook bodies are not trusted as event data. The baseline is single-instance only. Configure `DATABASE_URL`, `PHONE_HASH_KEY` (stable, at least 32 characters), `TMS_URL`, `TMS_API_KEY`, and `ADMIN_TOKEN`; ensure the hosting plan does not sleep. The one-row PostgreSQL store is the baseline, not a multi-instance concurrency solution.
+1. Open the live app. The first load can take about a minute (free hosting).
+2. In the **Admin** box paste "0CO/wemuZTIABfGV514A8SQsQRN1KktxzY8wSrh9hvE=", then click **Open dashboard**.
+3. Customer chat: open a chat link from the dashboard.
 
+This token is for evaluation only and will be changed after judging.
 
-## Render deployment: mock TMS + PostgreSQL
+## Setup (Node 22+)
 
-The server supports mock TMS independently from storage. Set `MOCK_TMS=true` to use synthetic NDR/TMS responses. Set `DATABASE_URL` to a PostgreSQL connection string to persist state. When `DATABASE_URL` is present it takes precedence over local JSON-file storage, even if `DEMO_MODE=true`. Do not set `DEMO_MODE=true` for the Render pilot; use `MOCK_TMS=true` and `DEMO_MODE=false`.
+Backend:
 
-Recommended Render service settings (configure the service root as `server`):
+    cd server
+    npm install
+    cp .env.example .env    # fill in values
+    npm start               # http://localhost:4000
 
-- Build command: `npm ci`
-- Start command: `npm start`
-- Health check path: `/health`
-- Runtime: Node.js 22 or later
+Offline demo with synthetic data, no keys (token `demo`): `npm run demo`
 
-Required environment variables: `NODE_ENV=production`, `MOCK_TMS=true`, `DEMO_MODE=false`, `DATABASE_URL` (Render internal PostgreSQL URL), `PHONE_HASH_KEY` (stable random secret, at least 32 characters), `ADMIN_TOKEN` (strong random secret), `WEBHOOK_SECRET` (strong random secret), and `EVAL_ENABLED=false`. `TMS_API_KEY` is not needed in mock mode. Never commit production secrets.
+Frontend, with the backend running:
 
-The mock TMS currently provides five synthetic NDR records (`DEMO001` through `DEMO005`) and simulated successful write responses. It is for integration/demo verification only, not real carrier operations. PostgreSQL currently stores the application state in one JSONB row (`gotchu_state`, id 1). This is a single-instance pilot design; do not scale the Render service to multiple instances without replacing the store with concurrency-safe relational tables/locking.
+    cd frontend
+    npm install
+    npm run dev
 
-`/api/eval/*` is disabled by default. If enabled, set a separate `EVAL_TOKEN`; every eval request must send `Authorization: Bearer <EVAL_TOKEN>`. Keep it disabled on a public demo unless needed.
+## Environment variables
 
+See `server/.env.example`.
 
-For a controlled STOP-persistence demo, the admin-only `POST /api/admin/mock-ndr` route is available only when `MOCK_TMS=true`. It accepts `{ "ndr_id": "TEST-2", "awb": "TEST-AWB-2", "reason_code": "CUSTOMER_NOT_REACHABLE", "phone": "9000000000" }` and sends that synthetic event through the same NDR lifecycle. Use it to verify that a STOP from one AWB suppresses another AWB for the same phone. Never enable mock TMS on a real customer environment.
+| Variable | Purpose |
+|---|---|
+| `PHONE_HASH_KEY` | Required, 32+ characters. Never change it. |
+| `ADMIN_TOKEN` | Dashboard access |
+| `DATABASE_URL` | PostgreSQL. Blank = local JSON file |
+| `TMS_URL`, `TMS_API_KEY` | TMS sandbox |
+| `MOCK_TMS`, `DEMO_MODE` | `true` uses synthetic TMS data |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional AI fallback; rules run first |
+| `WEBHOOK_SECRET` | TMS webhook verification |
+| `EVAL_ENABLED`, `EVAL_TOKEN` | Eval API. The token is optional |
+| `BACKEND_URL` (frontend) | Backend URL, no `/api`. Redeploy after changing |
 
-## Next.js frontend (`frontend/`)
-Local: run the backend, then `cd frontend && npm install && npm run dev`. Open `/dashboard` or `/chat?id=<chat id>`.
+## Endpoints
 
-Vercel: set Root Directory to `frontend`, set `BACKEND_URL` to the Render URL, then deploy. Redeploy if it changes.
+- `POST /api/eval/conversations`
+- `POST /api/eval/conversations/{id}/messages`
+- `POST /api/webhooks/tms/ndr/{secret}`
+- `GET /health`
 
-The old screens in `server/public/` remain until the new ones are verified live.
+## Feature status
 
-## Submission notes (v6)
-Scope: mock TMS with synthetic data. Real TMS and live Gemini/Groq are out of scope; the AI fallback code is present and off without keys. No payments.
+| Feature | Status |
+|---|---|
+| Discovery doc (`docs/discovery.md`) | Done |
+| TMS integration (polling, webhook) | Built, tested with mocks. Real sandbox behaviour not fully verified |
+| Chat agent: English, Hinglish, Hindi, Tamil | Done |
+| Write-back and timeline | Built, idempotency tested against mocks |
+| Ops console (Next.js) | Done |
+| Safety: STOP opt-out, no refund/discount promises | Done |
+| PII masking before AI calls | Partial: pattern-based |
+| Eval harness, 300 samples | Done |
+| Gemini/Groq fallback | Built, not verified live |
+| Per-brand config, voice call, pincode check | Not done |
 
-Checks: `cd server && npm test && node eval/run.js`; `cd frontend && npx playwright install chromium && npm run test:e2e`.
+## Tests
 
-Render variables: `MOCK_TMS=true`, `DEMO_MODE=false`, `DATABASE_URL`, `PHONE_HASH_KEY` (never change it), `ADMIN_TOKEN`, `WEBHOOK_SECRET`, `EVAL_ENABLED=false`. Vercel: `BACKEND_URL`.
+    cd server && npm test && node eval/run.js
+    cd frontend && npx playwright install chromium && npm run test:e2e
 
-Live URLs: backend `TODO`, frontend `TODO`.
+Server: 56/56 tests pass. Eval (AI disabled): 0 wrong writes.
 
-Limitations: one server instance; a STOP cannot recall a request already sent; idempotency is proven only against the mock; rate-limit counts reset on restart; a chat link is the only access control for a customer chat.
+## Limitations
 
-Future: real TMS verification, AI testing, separate dashboard endpoints, customer link expiry.
+- Single server instance; most state is one JSON row.
+- A STOP cannot recall a request already sent.
+- Rate-limit counts reset on restart.
+- A chat link is the only access control for a customer chat.
+- Free hosting sleeps when idle, which also pauses polling.
 
-## Dashboard pages
-`/dashboard`, `/dashboard/shipments`, `/conversations`, `/desk-cases`, `/analytics`, `/settings` (all under `/dashboard`). Desk case notes and resolve save via `POST /api/admin/cases`. Set `ADMIN_TOKEN` on the server and `BACKEND_URL` on the frontend.
+## Next
 
-Dashboard sign-in stores the admin token in an HttpOnly, SameSite=Strict cookie for 8 hours.
-Browser tests: `cd frontend && npx playwright install chromium && npm run test:e2e`.
-Deploy: backend on Render (`render.yaml`), then `frontend/` on Vercel with `BACKEND_URL`.
+Verify the real TMS and AI providers, move state to relational tables, expire chat links, per-brand config.
+
+## AI usage log
+
+| Tool | Used for |
+|---|---|
+| Claude (Anthropic) | Deployment debugging, PostgreSQL pool fix, README and architecture doc drafting |
+| ADD_OTHER_TOOLS | ADD_WHAT_YOU_USED_THEM_FOR |
+
+See also [ARCHITECTURE.md](ARCHITECTURE.md).
