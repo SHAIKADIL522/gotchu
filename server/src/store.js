@@ -8,6 +8,7 @@ export async function createStore(file, url) {
   if (url) {
     const { default: pg } = await import("pg");
     pool = new pg.Pool({ connectionString: url });
+    pool.on("error", (e) => console.error("pg pool error:", e.message));
     await pool.query(
       "CREATE TABLE IF NOT EXISTS gotchu_state (id int PRIMARY KEY, data jsonb NOT NULL)",
     );
